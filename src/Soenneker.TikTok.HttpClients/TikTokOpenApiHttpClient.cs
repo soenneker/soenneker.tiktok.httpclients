@@ -14,6 +14,8 @@ namespace Soenneker.TikTok.HttpClients;
 ///<inheritdoc cref="ITikTokOpenApiHttpClient"/>
 public sealed class TikTokOpenApiHttpClient : ITikTokOpenApiHttpClient
 {
+    private readonly string _httpClientCacheKey = $"{nameof(TikTokOpenApiHttpClient)}:{Guid.NewGuid():N}";
+
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
@@ -27,7 +29,7 @@ public sealed class TikTokOpenApiHttpClient : ITikTokOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(TikTokOpenApiHttpClient), (config: _config, baseUrl: _config["TikTok:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["TikTok:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
         {
             var apiKey = state.config.GetStringStrict("TikTok:AccessToken");
             string authHeaderName = state.config["TikTok:AuthHeaderName"] ?? "Authorization";
@@ -47,11 +49,11 @@ public sealed class TikTokOpenApiHttpClient : ITikTokOpenApiHttpClient
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(nameof(TikTokOpenApiHttpClient));
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(nameof(TikTokOpenApiHttpClient));
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
