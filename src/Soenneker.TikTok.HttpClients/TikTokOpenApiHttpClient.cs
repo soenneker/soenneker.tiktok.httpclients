@@ -14,12 +14,12 @@ namespace Soenneker.TikTok.HttpClients;
 ///<inheritdoc cref="ITikTokOpenApiHttpClient"/>
 public sealed class TikTokOpenApiHttpClient : ITikTokOpenApiHttpClient
 {
-    private readonly string _httpClientCacheKey = $"{nameof(TikTokOpenApiHttpClient)}:{Guid.NewGuid():N}";
+    private readonly string _httpClientCacheKey = CreateCacheKey();
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
-    private const string _prodBaseUrl = "https://open.tiktokapis.com/v2";
+    private static readonly Uri _prodBaseAddress = new("https://open.tiktokapis.com/v2");
 
     public TikTokOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -29,22 +29,30 @@ public sealed class TikTokOpenApiHttpClient : ITikTokOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["TikTok:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, _config, static config =>
         {
-            var apiKey = state.config.GetStringStrict("TikTok:AccessToken");
-            string authHeaderName = state.config["TikTok:AuthHeaderName"] ?? "Authorization";
-            string authHeaderValueTemplate = state.config["TikTok:AuthHeaderValueTemplate"] ?? "Bearer {token}";
-            string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+            string? baseUrl = config["TikTok:ClientBaseUrl"];
+            var apiKey = config.GetStringStrict("TikTok:AccessToken");
+            string authHeaderName = config["TikTok:AuthHeaderName"] ?? "Authorization";
+            string? template = config["TikTok:AuthHeaderValueTemplate"];
+            string authHeaderValue = template is null ? "Bearer " + apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             return new HttpClientOptions
             {
-                BaseAddress = new Uri(state.baseUrl),
+                BaseAddress = baseUrl is null ? _prodBaseAddress : new Uri(baseUrl),
                 DefaultRequestHeaders = new Dictionary<string, string>
                 {
                     {authHeaderName, authHeaderValue},
                 }
             };
         }, cancellationToken);
+    }
+
+    private static string CreateCacheKey()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        Guid.NewGuid().TryWriteBytes(bytes);
+        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
